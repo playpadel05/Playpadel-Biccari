@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Esporta prenotazioni – Play Padel Biccari</title>
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-firestore-compat.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#f0ede8;color:#161616;min-height:100vh}
+#login{display:flex;align-items:center;justify-content:center;min-height:100vh;background:#161616;padding:1rem}
+.box{background:#1e1e1e;border:1px solid rgba(45,122,45,.3);border-radius:6px;padding:2.5rem 2rem;width:100%;max-width:340px;text-align:center}
+.box h1{font-size:20px;color:#fff;margin-bottom:.3rem}
+.box h1 span{color:#e8c832}
+.box p{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:1.75rem}
+.box input{width:100%;background:rgba(255,255,255,.06);border:1px solid rgba(45,122,45,.3);border-radius:3px;padding:12px;font-size:15px;color:#fff;outline:none;text-align:center;margin-bottom:.85rem}
+.btn{background:#2d7a2d;color:#fff;border:none;padding:12px 20px;font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;cursor:pointer;border-radius:3px}
+.btn:hover{background:#1a5a1a}
+.btn.full{width:100%}
+.btn.sec{background:#fff;color:#2d7a2d;border:1.5px solid #2d7a2d}
+.err{color:#e74c3c;font-size:12px;margin-top:.7rem;display:none}
+#app{display:none;padding:1.25rem;max-width:1100px;margin:0 auto}
+h2{font-size:22px;font-weight:600;margin-bottom:.25rem}
+.sub{font-size:13px;color:#555;margin-bottom:1.25rem}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.75rem;margin-bottom:1.25rem}
+.st{background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:6px;padding:.9rem 1rem}
+.st b{display:block;font-size:26px;font-weight:300;color:#2d7a2d;line-height:1.1}
+.st span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#555}
+.bar{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin-bottom:1rem}
+select{padding:10px 12px;border:1px solid rgba(45,122,45,.3);border-radius:4px;background:#fff;font-size:13px}
+.wrap{background:#fff;border:1px solid rgba(0,0,0,.06);border-radius:6px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#555;text-align:left;padding:.7rem .9rem;background:#faf9f7;border-bottom:1px solid #eee}
+td{font-size:13px;padding:.7rem .9rem;border-bottom:1px solid #f4f2ee}
+tr:last-child td{border-bottom:none}
+.tag{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:30px;font-weight:600}
+.t-c{background:rgba(45,122,45,.12);color:#2d7a2d}
+.t-p{background:rgba(214,137,16,.14);color:#d68910}
+.t-a{background:rgba(192,57,43,.1);color:#c0392b}
+.msg{padding:2rem;text-align:center;color:#555;font-size:14px;line-height:1.6}
+.msg.bad{color:#c0392b}
+</style>
+</head>
+<body>
+
+<div id="login">
+  <div class="box">
+    <h1>Play Padel <span>Biccari</span></h1>
+    <p>Esporta prenotazioni</p>
+    <input type="password" id="pwd" placeholder="Password" onkeydown="if(event.key==='Enter')entra()">
+    <button class="btn full" onclick="entra()">Accedi</button>
+    <div class="err" id="err">Password errata.</div>
+  </div>
+</div>
+
+<div id="app">
+  <h2>Tutte le prenotazioni</h2>
+  <div class="sub">Dati letti direttamente dal database. Sono incluse anche le prenotazioni annullate.</div>
+  <div class="stats">
+    <div class="st"><b id="n-tot">–</b><span>Totale</span></div>
+    <div class="st"><b id="n-conf">–</b><span>Confermate</span></div>
+    <div class="st"><b id="n-pend">–</b><span>In attesa</span></div>
+    <div class="st"><b id="n-ann">–</b><span>Annullate</span></div>
+  </div>
+  <div class="bar">
+    <select id="filtro" onchange="mostra()">
+      <option value="tutti">Tutte</option>
+      <option value="confirmed">Confermate</option>
+      <option value="pending">In attesa</option>
+      <option value="cancelled">Annullate</option>
+    </select>
+    <button class="btn" onclick="scarica()">⬇ Scarica Excel (CSV)</button>
+    <button class="btn sec" onclick="carica()">↻ Ricarica</button>
+  </div>
+  <div class="wrap" id="tab"><div class="msg">Caricamento...</div></div>
+</div>
+
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyDedRUBLyAT6yRxQ4ZJWwwJIlVvFyLEW8Q",
+  authDomain:"playpadel-biccari.firebaseapp.com",
+  projectId:"playpadel-biccari",
+  storageBucket:"playpadel-biccari.firebasestorage.app",
+  messagingSenderId:"239722542498",
+  appId:"1:239722542498:web:c085d112c3c560686c2efb"
+});
+var db = firebase.firestore();
+var righe = [];
+
+function entra(){
+  if(document.getElementById('pwd').value==='Peroncino29'){
+    document.getElementById('login').style.display='none';
+    document.getElementById('app').style.display='block';
+    carica();
+  } else {
+    document.getElementById('err').style.display='block';
+    document.getElementById('pwd').value='';
+  }
+}
+
+function esc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function fd(d){
+  if(!d) return '';
+  var p=String(d).split('-');
+  return p.length===3 ? p[2]+'/'+p[1]+'/'+p[0] : d;
+}
+function fts(t){
+  if(!t || !t.toDate) return '';
+  var d=t.toDate();
+  var z=function(n){return String(n).padStart(2,'0');};
+  return z(d.getDate())+'/'+z(d.getMonth()+1)+'/'+d.getFullYear()+' '+z(d.getHours())+':'+z(d.getMinutes());
+}
+function statoIt(s){
+  return s==='confirmed'?'Confermata':s==='cancelled'?'Annullata':s==='pending'?'In attesa':(s||'');
+}
+function pagIt(p){
+  return p==='campo'?'Al campo':p==='online'?'Online':(p||'');
+}
+
+function carica(){
+  document.getElementById('tab').innerHTML='<div class="msg">Caricamento...</div>';
+  // nessun orderBy: così vengono lette TUTTE le prenotazioni, anche quelle senza data di creazione
+  db.collection('prenotazioni').get().then(function(snap){
+    righe=[];
+    snap.forEach(function(d){
+      var x=d.data();
+      righe.push({
+        data:x.data||'', orario:x.orario||'', nome:x.nome||'', cognome:x.cognome||'',
+        telefono:x.telefono||'', stato:x.stato||'', pagamento:x.pagamento||'',
+        note:x.note||'', creata:fts(x.createdAt)
+      });
+    });
+    righe.sort(function(a,b){
+      return (a.data+' '+a.orario) < (b.data+' '+b.orario) ? -1 : 1;
+    });
+    document.getElementById('n-tot').textContent=righe.length;
+    document.getElementById('n-conf').textContent=righe.filter(function(r){return r.stato==='confirmed';}).length;
+    document.getElementById('n-pend').textContent=righe.filter(function(r){return r.stato==='pending';}).length;
+    document.getElementById('n-ann').textContent=righe.filter(function(r){return r.stato==='cancelled';}).length;
+    mostra();
+  }).catch(function(e){
+    document.getElementById('tab').innerHTML='<div class="msg bad">Errore nel leggere i dati:<br>'+esc(e.message)+'<br><br>Se parla di permessi, le regole di Firestore sono scadute: scrivimelo e le sistemiamo.</div>';
+  });
+}
+
+function filtrate(){
+  var f=document.getElementById('filtro').value;
+  return f==='tutti' ? righe : righe.filter(function(r){return r.stato===f;});
+}
+
+function mostra(){
+  var l=filtrate();
+  if(!l.length){
+    document.getElementById('tab').innerHTML='<div class="msg">Nessuna prenotazione trovata.</div>';
+    return;
+  }
+  var h='<table><thead><tr><th>Data</th><th>Orario</th><th>Nome</th><th>Telefono</th><th>Stato</th><th>Pagamento</th><th>Note</th><th>Creata il</th></tr></thead><tbody>';
+  l.forEach(function(r){
+    var c=r.stato==='confirmed'?'t-c':r.stato==='cancelled'?'t-a':'t-p';
+    h+='<tr><td>'+esc(fd(r.data))+'</td><td><b>'+esc(r.orario)+'</b></td><td>'+esc(r.nome+' '+r.cognome)+'</td><td>'+esc(r.telefono)+'</td><td><span class="tag '+c+'">'+esc(statoIt(r.stato))+'</span></td><td>'+esc(pagIt(r.pagamento))+'</td><td>'+esc(r.note)+'</td><td>'+esc(r.creata)+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  document.getElementById('tab').innerHTML=h;
+}
+
+function cella(s){
+  return '"'+String(s==null?'':s).replace(/"/g,'""')+'"';
+}
+
+function scarica(){
+  var l=filtrate();
+  if(!l.length){alert('Nessuna prenotazione da scaricare.');return;}
+  var righeCsv=[['Data','Orario','Nome','Cognome','Telefono','Stato','Pagamento','Note','Creata il'].map(cella).join(';')];
+  l.forEach(function(r){
+    righeCsv.push([fd(r.data),r.orario,r.nome,r.cognome,r.telefono,statoIt(r.stato),pagIt(r.pagamento),r.note,r.creata].map(cella).join(';'));
+  });
+  // BOM + separatore ";" per aprirlo correttamente in Excel italiano
+  var blob=new Blob(['\uFEFF'+righeCsv.join('\r\n')],{type:'text/csv;charset=utf-8;'});
+  var oggi=new Date().toISOString().split('T')[0];
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='prenotazioni_play_padel_biccari_'+oggi+'.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+</script>
+</body>
+</html>
